@@ -10,8 +10,8 @@
 
 ## Публикация через GitHub Pages
 1. Откройте **Settings → Pages** репозитория.
-2. В **Build and deployment** установите **Source: Deploy from a branch**, **Branch: main**, **Folder: / (root)**.
-3. Нажмите **Save**.
+2. В **Build and deployment** установите **Source: GitHub Actions**. Файл `.github/workflows/pages.yml` уже настроен для автоматической публикации при изменениях ветки `main`.
+3. Сохраните настройки и в разделе **Actions** откройте workflow **Publish GI diary → Run workflow**, если он не запустился автоматически.
 4. После успешной публикации откройте https://svoybig.github.io/log/ .
 
 ## Установка на iPhone
