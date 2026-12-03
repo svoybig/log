@@ -6,7 +6,7 @@
 - `index.html` — интерфейс и логика приложения.
 - `manifest.webmanifest` — параметры установки PWA.
 - `service-worker.js` — офлайн-кэширование.
-- `icons/icon.svg` — иконка приложения.
+- `icons/` — иконки PNG для iPhone и Android, а также SVG.
 
 ## Публикация через GitHub Pages
 1. Откройте **Settings → Pages** репозитория.
