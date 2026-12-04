@@ -187,6 +187,7 @@ $('foodPhoto').onchange=async e=>{
  const file=e.target.files?.[0];if(!file)return;
  try{
   originalPhotoFile=file;pickedPhoto=await toThumbnail(file);pickedPhotoLabel='';pickedPhotoConfidence=null;
+  window.GIDiaryLabel?.onPhotoChanged?.();
   $('foodPhotoPreview').src=pickedPhoto;$('foodPhotoPreview').hidden=false;
   $('photoRemove').hidden=false;
   setStatus('Фото добавлено локально. Можно распознать блюдо на устройстве или заполнить БЖУ вручную.');
