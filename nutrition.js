@@ -59,8 +59,9 @@ const photoToFood={
 };
 delete photoToFood.apple_pie; // different dish: do not infer macros from unrelated food
 const $=id=>document.getElementById(id);
-let pickedPhoto='',pickedPhotoLabel='',pickedPhotoConfidence=null,model=null;
-const num=id=>{const n=Number($(id).value);return Number.isFinite(n)&&n>=0?n:null};
+let pickedPhoto='',originalPhotoFile=null,pickedPhotoLabel='',pickedPhotoConfidence=null,model=null;
+let chosenNutritionKcal100=null;
+const num=id=>{const raw=$(id).value.trim();if(raw==='')return null;const n=Number(raw);return Number.isFinite(n)&&n>=0?n:null};
 const fmt=n=>Math.round(n*10)/10;
 const kcal=(p,f,c)=>4*p+9*f+4*c;
 let selectedAmount=200;
@@ -93,7 +94,7 @@ function matchFood(name){
 }
 function fillFood(name,why=''){
  const match=matchFood(name);if(!match)return false;
- lastAutoName=match;
+ lastAutoName=match;chosenNutritionKcal100=null;
  const v=foods[match];$('food').value=match;
  $('foodProtein').value=v.p;$('foodFat').value=v.f;$('foodCarbs').value=v.c;
  updatePreview();if(why)setStatus(why+' Для блюда подставлены примерные БЖУ на 100 г — проверь состав.');
@@ -154,11 +155,14 @@ $('food').addEventListener('change',()=>{
  }
  updatePreview()
 });
-for(const id of ['foodGrams','foodProtein','foodFat','foodCarbs'])$(id).addEventListener('input',updatePreview);
+for(const id of ['foodGrams','foodProtein','foodFat','foodCarbs'])$(id).addEventListener('input',()=>{
+ if(id!=='foodGrams')chosenNutritionKcal100=null;
+ updatePreview()
+});
 function macros(){
  const g=num('foodGrams'),p=num('foodProtein'),f=num('foodFat'),c=num('foodCarbs');
  if(!g||p===null||f===null||c===null)return null;
- return {p:fmt(p*g/100),f:fmt(f*g/100),c:fmt(c*g/100),kcal:Math.round(kcal(p,f,c)*g/100)}
+ return {p:fmt(p*g/100),f:fmt(f*g/100),c:fmt(c*g/100),kcal:Math.round((chosenNutritionKcal100??kcal(p,f,c))*g/100)}
 }
 function updatePreview(){
  const m=macros();
@@ -182,14 +186,14 @@ async function toThumbnail(file){
 $('foodPhoto').onchange=async e=>{
  const file=e.target.files?.[0];if(!file)return;
  try{
-  pickedPhoto=await toThumbnail(file);pickedPhotoLabel='';pickedPhotoConfidence=null;
+  originalPhotoFile=file;pickedPhoto=await toThumbnail(file);pickedPhotoLabel='';pickedPhotoConfidence=null;
   $('foodPhotoPreview').src=pickedPhoto;$('foodPhotoPreview').hidden=false;
   $('photoRemove').hidden=false;
   setStatus('Фото добавлено локально. Можно распознать блюдо на устройстве или заполнить БЖУ вручную.');
- }catch(err){pickedPhoto='';$('foodPhotoPreview').hidden=true;setStatus('Не удалось открыть фото: '+err.message)}
+ }catch(err){pickedPhoto='';originalPhotoFile=null;$('foodPhotoPreview').hidden=true;setStatus('Не удалось открыть фото: '+err.message)}
 };
 $('photoRemove').onclick=()=>{
- pickedPhoto='';pickedPhotoLabel='';pickedPhotoConfidence=null;$('foodPhoto').value='';
+ pickedPhoto='';originalPhotoFile=null;pickedPhotoLabel='';pickedPhotoConfidence=null;$('foodPhoto').value='';
  $('foodPhotoPreview').removeAttribute('src');$('foodPhotoPreview').hidden=true;$('photoRemove').hidden=true;
  setStatus('Фото удалено из формы.')
 };
@@ -271,14 +275,34 @@ $('addFood').onclick=()=>{
  if((p===null||f===null||c===null)||!m){setStatus('Заполни БЖУ на 100 г или выбери продукт из справочника.');return}
  addItem('food',{
   name,grams:g,time:$('foodTime').value||now(),note:$('foodNote').value.trim(),
-  macros:m,per100:{p,f,c},photo:pickedPhoto||null,
+  macros:m,per100:{p,f,c,kcal:chosenNutritionKcal100},photo:pickedPhoto||null,
+  source:window.GIDiaryLabel?.getSelectedSource?.(name)||null,
   recognition:pickedPhotoLabel?{label:pickedPhotoLabel,confidence:pickedPhotoConfidence}:null
  });
  for(const id of ['food','foodGrams','foodTime','foodNote','foodProtein','foodFat','foodCarbs'])$(id).value='';
- pickedPhoto='';pickedPhotoLabel='';pickedPhotoConfidence=null;lastAutoName='';
+ pickedPhoto='';originalPhotoFile=null;pickedPhotoLabel='';pickedPhotoConfidence=null;lastAutoName='';chosenNutritionKcal100=null;
+ window.GIDiaryLabel?.resetAfterSave?.();
  $('foodPhoto').value='';$('foodPhotoPreview').hidden=true;
  $('foodPhotoPreview').removeAttribute('src');$('photoRemove').hidden=true;
  setStatus('Еда и БЖУ сохранены.');updatePreview()
+};
+window.GIDiaryNutrition={
+ getPhoto:()=>pickedPhoto,
+ getOriginalPhoto:()=>originalPhotoFile||pickedPhoto,
+ applyProduct:({name,per100})=>{
+  if(!name||!per100)return false;
+  const vals=[per100.p,per100.f,per100.c];
+  if(vals.some(x=>x===null||x===undefined||!Number.isFinite(Number(x))||Number(x)<0||Number(x)>100))return false;
+  $('food').value=name;
+  $('foodProtein').value=String(per100.p);
+  $('foodFat').value=String(per100.f);
+  $('foodCarbs').value=String(per100.c);
+  const energy=Number(per100.kcal);
+  chosenNutritionKcal100=per100.kcal!==null&&per100.kcal!==undefined&&Number.isFinite(energy)&&energy>=0?energy:null;
+  lastAutoName=name;
+  updatePreview();
+  return true
+ }
 };
 renderNutrition();
 })();
