@@ -206,6 +206,18 @@ $('labelReadPhoto').onclick=async()=>{
  }catch(e){status('Не удалось прочитать этикетку: '+(e.message||'ошибка')+'. Попробуй кадр крупнее или введи название/штрихкод вручную.')}
  finally{reading=false;button.disabled=false;button.textContent=text}
 };
-window.GIDiaryLabelEnhance={onDataMatrix,extractFromDataMatrix,makeCatalogueLinks,afterOCR:proposeText};
+window.GIDiaryLabelEnhance={
+ onDataMatrix,extractFromDataMatrix,makeCatalogueLinks,afterOCR:proposeText,
+ resetAfterSave:()=>{
+  labelFile=null;photoVersion++;angle=0;cropPercent=100;
+  $('labelPhoto').value='';$('labelPhotoPreview').hidden=true;$('labelPhotoPreview').removeAttribute('src');
+  $('labelRecognizedText').value='';$('labelRecognizedDetails').hidden=true;$('labelMarkCode').value='';
+  $('labelCrop').value='100';$('labelCropValue').textContent='100%';
+  for(const a of [0,90,180,270]){
+   const btn=$('labelRotate'+a),on=a===0;btn.classList.toggle('active',on);btn.setAttribute('aria-pressed',String(on))
+  }
+  makeCatalogueLinks()
+ }
+};
 makeCatalogueLinks();
 })();
