@@ -36,7 +36,7 @@
 <div class="nutrition-preview" id="foodDayMacros" aria-live="polite"></div><div id="foodList"></div></section>
 <section class="card"><h2>Стул</h2><p class="small">Бристольская шкала: выбери тип по внешнему виду.</p><div class="bristol-guide" aria-label="Обозначения цветов"><span class="severe">1 и 7 — крайности</span><span class="warning">2 и 6 — отклонения</span><span class="normal">3 и 4 — норма</span><span class="soft">5 — мягкий стул</span></div><div class="bristol" id="bristol" role="group" aria-label="Бристольская шкала формы стула"></div><label for="stoolNote">Дополнительная заметка</label><input id="stoolNote" placeholder="Цвет, срочность, дискомфорт..."><div class="actions"><button id="saveStool">Сохранить запись</button></div><div id="stoolList"></div></section>
 <section class="card"><h2>Сон прошлой ночью</h2><div class="row"><div><label for="sleepFrom">Лёг</label><input id="sleepFrom" type="time"></div><div><label for="sleepTo">Встал</label><input id="sleepTo" type="time"></div></div><label for="wakeups">Пробуждения, раз</label><input id="wakeups" type="number" min="0" placeholder="0"><label>Качество сна</label><div class="pills quality-pills" id="sleepQuality" role="group" aria-label="Качество сна от 1 до 5"></div><p class="small">1 — очень плохой · 5 — отличный</p><div class="actions"><button id="saveSleep">Сохранить сон</button></div><p id="sleepSummary" class="small"></p></section>
-<section class="card"><h2>Зарядка и холодный душ</h2><div class="row"><div><label for="exercise">Зарядка, минут</label><input id="exercise" type="number" min="0"></div><div><label for="cold">Холодная вода, секунд</label><input id="cold" type="number" min="0"></div></div><div class="actions"><button id="saveHabits">Сохранить</button></div></section>
+<section class="card"><h2>Зарядка и холодный душ</h2><div class="row"><div><label for="exercise">Зарядка, минут</label><input id="exercise" type="number" min="0" inputmode="numeric"></div><div><label for="cold">Холодная вода, секунд</label><input id="cold" type="number" min="0" inputmode="numeric"></div></div><div class="actions"><button id="saveHabits">Сохранить</button></div><div id="habitsList" aria-live="polite"></div></section>
 <section class="card"><h2>Чек-лист дня</h2><div id="checks"></div><div class="actions"><button class="secondary" id="saveChecks">Сохранить чек-лист</button></div></section>
 <section class="card wide"><h2>Заметки</h2><textarea id="notes" placeholder="Стресс, лекарства, необычные обстоятельства..."></textarea><div class="actions"><button id="saveNotes">Сохранить заметку</button></div></section>
 <section class="card wide"><h2>Последние 14 дней</h2><div id="history" class="history"></div></section>
@@ -131,15 +131,46 @@ function drawBristol(){
 }
 drawBristol();$('saveStool').onclick=()=>{if(!selectedBristol)return;addItem('stool',{type:selectedBristol,time:now(),note:value('stoolNote')});$('stoolNote').value='';selectedBristol=0;drawBristol()};
 $('saveSleep').onclick=()=>{day().sleep={from:value('sleepFrom'),to:value('sleepTo'),wakeups:Number(value('wakeups'))||0,quality:selectedSleepQuality||null};persist()};
-$('saveHabits').onclick=()=>{day().habits={exercise:Number(value('exercise'))||0,cold:Number(value('cold'))||0};persist()};
+// Prior versions stored one object per day. Keep older data visible and convert
+// it into a list only when a new entry is saved.
+function habitEntries(habits){return Array.isArray(habits)?habits:habits&&typeof habits==='object'?[habits]:[]}
+function habitLabel(x){
+ const activity=Number(x.exercise)||0,shower=Number(x.cold)||0;
+ return (x.time?x.time+' · ':'')+'Зарядка: '+activity+' мин · Холодный душ: '+shower+' с';
+}
+function showHabits(){
+ const list=$('habitsList');list.replaceChildren();
+ const stored=day().habits;
+ for(const [i,entry] of habitEntries(stored).entries()){
+  const row=el('div');row.className='item';
+  const content=el('p',habitLabel(entry));
+  const remove=el('button','×');remove.className='danger';remove.title='Удалить запись';
+  remove.onclick=()=>{
+   const d=day();if(Array.isArray(d.habits))d.habits.splice(i,1);
+   else delete d.habits;
+   persist()
+  };
+  row.append(content,remove);list.append(row)
+ }
+}
+$('saveHabits').onclick=()=>{
+ const exerciseInput=value('exercise'),coldInput=value('cold');
+ if(exerciseInput===''&&coldInput==='')return;
+ const exercise=Number(exerciseInput),cold=Number(coldInput);
+ if(!Number.isFinite(exercise)||!Number.isFinite(cold)||exercise<0||cold<0)return;
+ const d=day(),entries=habitEntries(d.habits);
+ d.habits=entries;entries.push({exercise,cold,time:now()});
+ $('exercise').value='';$('cold').value='';
+ persist()
+};
 const checkNames=['Питался без спешки','Не переедал','Была физическая активность','Отмечал уровень стресса','Не ел за 2–3 часа до сна'];
 $('saveChecks').onclick=()=>{day().checks=Array.from($('checks').querySelectorAll('input:checked')).map(x=>x.value);persist()};
 $('saveNotes').onclick=()=>{day().notes=value('notes');persist()};
-function restoreForms(){const d=day();$('sleepFrom').value=d.sleep?.from||'';$('sleepTo').value=d.sleep?.to||'';$('wakeups').value=d.sleep?.wakeups??'';selectedSleepQuality=Number(d.sleep?.quality)||0;drawSleepPills();$('exercise').value=d.habits?.exercise??'';$('cold').value=d.habits?.cold??'';$('notes').value=d.notes||'';const c=$('checks');c.replaceChildren();for(const name of checkNames){let l=el('label');l.className='check';let input=el('input');input.type='checkbox';input.value=name;input.checked=(d.checks||[]).includes(name);l.append(input,document.createTextNode(name));c.append(l)}}
+function restoreForms(){const d=day();$('sleepFrom').value=d.sleep?.from||'';$('sleepTo').value=d.sleep?.to||'';$('wakeups').value=d.sleep?.wakeups??'';selectedSleepQuality=Number(d.sleep?.quality)||0;drawSleepPills();$('exercise').value='';$('cold').value='';$('notes').value=d.notes||'';const c=$('checks');c.replaceChildren();for(const name of checkNames){let l=el('label');l.className='check';let input=el('input');input.type='checkbox';input.value=name;input.checked=(d.checks||[]).includes(name);l.append(input,document.createTextNode(name));c.append(l)}}
 function describe(x){return (x||[]).map(v=>String(v)).join(', ')}
 function hasSymptom(k){return (db[k].symptoms||[]).some(s=>(s.items||[]).some(v=>v!=='Нет жалоб'))}
-function buildReport(days){let report=days.map(k=>{const d=db[k]||{};return [k,'Еда: '+((d.food||[]).map(x=>x.time+' '+x.name+(x.grams?' ('+x.grams+' г)':'')).join('; ')||'—'),'Симптомы: '+((d.symptoms||[]).map(x=>x.time+': '+describe(x.items)+' ('+x.severity+'/10) '+(x.note||'')).join('; ')||'—'),'Стул: '+((d.stool||[]).map(x=>'Тип '+x.type+' '+x.time+' '+(x.note||'')).join('; ')||'—'),'Жидкость: '+(d.drinks||[]).reduce((a,x)=>a+Number(x.ml||0),0)+' мл','Алкоголь: '+((d.alcohol||[]).map(x=>x.name+' '+x.ml+' мл').join('; ')||'—'),'Сон: '+(d.sleep?(d.sleep.from||'—')+'–'+(d.sleep.to||'—')+', пробуждений '+d.sleep.wakeups+', качество '+(d.sleep.quality?d.sleep.quality+'/5':'—'):'—'),'Заметки: '+(d.notes||'—')].join('\n')}).join('\n\n');$('summary').value=report||'Пока нет записей.'}
-function render(){drawDrinkPills();drawAlcoholPills();drawSleepPills();drawSymptoms();drawBristol();const d=day();let w=(d.drinks||[]).reduce((a,x)=>a+Number(x.ml||0),0);$('waterTotal').textContent=w+' / 2000 мл';$('waterBar').value=w;
+function buildReport(days){let report=days.map(k=>{const d=db[k]||{};return [k,'Еда: '+((d.food||[]).map(x=>x.time+' '+x.name+(x.grams?' ('+x.grams+' г)':'')).join('; ')||'—'),'Симптомы: '+((d.symptoms||[]).map(x=>x.time+': '+describe(x.items)+' ('+x.severity+'/10) '+(x.note||'')).join('; ')||'—'),'Стул: '+((d.stool||[]).map(x=>'Тип '+x.type+' '+x.time+' '+(x.note||'')).join('; ')||'—'),'Жидкость: '+(d.drinks||[]).reduce((a,x)=>a+Number(x.ml||0),0)+' мл','Алкоголь: '+((d.alcohol||[]).map(x=>x.name+' '+x.ml+' мл').join('; ')||'—'),'Зарядка и душ: '+(habitEntries(d.habits).map(habitLabel).join('; ')||'—'),'Сон: '+(d.sleep?(d.sleep.from||'—')+'–'+(d.sleep.to||'—')+', пробуждений '+d.sleep.wakeups+', качество '+(d.sleep.quality?d.sleep.quality+'/5':'—'):'—'),'Заметки: '+(d.notes||'—')].join('\n')}).join('\n\n');$('summary').value=report||'Пока нет записей.'}
+function render(){drawDrinkPills();drawAlcoholPills();drawSleepPills();drawSymptoms();drawBristol();showHabits();const d=day();let w=(d.drinks||[]).reduce((a,x)=>a+Number(x.ml||0),0);$('waterTotal').textContent=w+' / 2000 мл';$('waterBar').value=w;
 showItems('drinkList','drinks',x=>x.name+' · '+x.ml+' мл · '+x.time);
 showItems('alcoholList','alcohol',x=>x.name+' · '+x.ml+' мл · '+x.time);
 showItems('symptomList','symptoms',x=>x.time+' · '+describe(x.items)+' · '+x.severity+'/10 · '+(x.note||''));
@@ -147,7 +178,7 @@ showItems('foodList','food',x=>x.time+' · '+x.name+(x.grams?' ('+x.grams+' г)'
 showItems('stoolList','stool',x=>'Тип '+x.type+' — '+(bristolInfo[x.type]?.description||'')+' · '+x.time+' · '+(x.note||''));
 $('sleepSummary').textContent=d.sleep?'Сон: '+(d.sleep.from||'—')+'–'+(d.sleep.to||'—')+', пробуждений: '+d.sleep.wakeups+', качество сна: '+(d.sleep.quality?d.sleep.quality+'/5':'не указано'):'';
 const all=Object.keys(db).filter(k=>/^\d{4}-\d\d-\d\d$/.test(k)).sort().reverse().slice(0,14);let history=$('history');history.replaceChildren();
-for(const k of all){const v=db[k];let text=k+' · Еда: '+(v.food?.length||0)+' · Симптомы: '+(v.symptoms?.length||0)+' · Стул: '+(v.stool?.length||0)+' · Жидкость: '+(v.drinks||[]).reduce((a,x)=>a+Number(x.ml||0),0)+' мл'+(v.sleep?.quality?' · Сон: '+v.sleep.quality+'/5':'');let row=el('div',text);row.className='item';history.append(row)}
+for(const k of all){const v=db[k];let text=k+' · Еда: '+(v.food?.length||0)+' · Симптомы: '+(v.symptoms?.length||0)+' · Стул: '+(v.stool?.length||0)+' · Жидкость: '+(v.drinks||[]).reduce((a,x)=>a+Number(x.ml||0),0)+' мл'+(v.sleep?.quality?' · Сон: '+v.sleep.quality+'/5':'')+(habitEntries(v.habits).length?' · Зарядка/душ: '+habitEntries(v.habits).length:'');let row=el('div',text);row.className='item';history.append(row)}
 if(!all.length)history.textContent='Пока нет записей.';
 const names=Array.from(new Set(all.flatMap(k=>(db[k].food||[]).map(x=>String(x.name||'').trim().toLowerCase())).filter(Boolean)));
 const out=$('triggers');out.replaceChildren();let count=0;
