@@ -234,6 +234,15 @@ $('labelReadPhoto').onclick=async()=>{
  finally{ocrBusy=false;btn.disabled=false;btn.textContent='Прочитать этикетку с фото'}
 };
 window.GIDiaryLabel={
+ onPhotoChanged:()=>{
+  // Invalidate a previously selected product when a new photo is chosen.
+  if(currentSource){
+   currentSource=null;
+   $('labelSelected').replaceChildren();$('labelResults').replaceChildren();
+   $('labelBarcode').value='';$('labelProductName').value='';$('foodNetWeight').value='';
+  }
+  $('labelRecognizedText').textContent='';$('labelRecognizedDetails').hidden=true
+ },
  getSelectedSource:(name)=>{
   if(!currentSource)return null;
   const current=String(name||'').trim().toLowerCase();
