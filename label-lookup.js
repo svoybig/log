@@ -16,6 +16,9 @@ function numeric(raw){
 function fmt(n){return Math.round(n*10)/10}
 function gramsFromText(raw,strict=false){
  const text=String(raw||'').replace(/\u00a0/g,' ');
+ const multi=/(?:^|[\s(:])([1-9]\d?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|гр|г|g)(?=$|[\s,;.:)\]])/i;
+ const group=text.match(multi);
+ if(group){const unit=group[3].toLowerCase();const total=Number(group[1])*numeric(group[2])*(unit==='кг'||unit==='kg'?1000:1);if(total>0&&total<=100000)return fmt(total)}
  const strong=/(?:масса\s*нетто|вес\s*нетто|масса|вес|net\s*(?:weight|wt)?|weight|netto|nett[o]?)\s*[:\-—]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|гр|г|g)(?=$|[\s,;.:)\]])/i;
  let m=text.match(strong);
  if(!m&&!strict)m=text.match(/(?:^|[\s(:])(\d+(?:[.,]\d+)?)\s*(кг|kg|гр|г|g)(?=$|[\s,;.:)\]])/i);
@@ -25,8 +28,6 @@ function gramsFromText(raw,strict=false){
  return g>0&&g<=100000?fmt(g):null
 }
 function weightFromProduct(product){
- const declared=gramsFromText(product.quantity,true);
- if(declared)return declared;
  const q=String(product.product_quantity||'');
  const unit=String(product.product_quantity_unit||'').toLowerCase();
  if(unit==='g'||unit==='г'||unit==='kg'||unit==='кг'){
