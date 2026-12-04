@@ -57,18 +57,56 @@ function addItem(type,item){const d=day();if(!Array.isArray(d[type]))d[type]=[];
 function el(tag,txt){let x=document.createElement(tag);if(txt!=null)x.textContent=String(txt);return x}
 function showItems(id,type,format){const list=$(id);list.replaceChildren();let items=day()[type];if(!Array.isArray(items))return;items.forEach((v,i)=>{let r=el('div');r.className='item';let txt=el('p',format(v)),b=el('button','×');b.className='danger';b.title='Удалить запись';b.onclick=()=>{items.splice(i,1);persist()};r.append(txt,b);list.append(r)})}
 function value(id){return $(id).value.trim()}
+// Popularity is calculated from saved entries, so deletion and JSON import update the ranking too.
+// All records remain local. Ties keep their original, predictable order.
+function popularOrder(kind,options){
+ const counts=new Map(),normal=x=>String(x??'').trim().toLocaleLowerCase('ru');
+ const add=v=>{if(v===null||v===undefined||v==='')return;const key=normal(v);counts.set(key,(counts.get(key)||0)+1)};
+ for(const record of Object.values(db)){
+  if(!record||typeof record!=='object'||Array.isArray(record))continue;
+  const items=kind==='drinks'||kind==='volumes'?record.drinks
+   :kind==='alcohol'?record.alcohol
+   :kind==='symptoms'?record.symptoms
+   :kind==='stool'?record.stool
+   :kind==='foods'?record.food:null;
+  if(kind==='sleep'){if(record.sleep?.quality!=null)add(record.sleep.quality);continue}
+  if(!Array.isArray(items))continue;
+  for(const entry of items){
+   if(!entry||typeof entry!=='object')continue;
+   if(kind==='drinks'||kind==='alcohol'||kind==='foods')add(entry.name);
+   if(kind==='volumes')add(entry.ml);
+   if(kind==='stool')add(entry.type);
+   if(kind==='symptoms'&&Array.isArray(entry.items))for(const symptom of new Set(entry.items))add(symptom);
+  }
+ }
+ return [...options].sort((a,b)=>(counts.get(normal(b))||0)-(counts.get(normal(a))||0));
+}
 function selectionPills(containerId,choices,selected,change){const container=$(containerId);container.replaceChildren();for(const option of choices){const b=el('button',option);b.type='button';b.className='pill'+(String(selected)===String(option)?' active':'');b.setAttribute('aria-pressed',String(selected)===String(option)?'true':'false');b.onclick=()=>change(option);container.append(b)}}
-function drawDrinkPills(){selectionPills('drinkChoices',['Вода','Чай','Кофе','Сок','Молоко','Газированный напиток','Другое'],selectedDrink,option=>{selectedDrink=option;drawDrinkPills()})}
-function drawAlcoholPills(){selectionPills('alcoholChoices',['Пиво','Вино','Крепкий алкоголь','Другое'],selectedAlcohol,option=>{selectedAlcohol=option;drawAlcoholPills()})}
-function drawSleepPills(){selectionPills('sleepQuality',[1,2,3,4,5],selectedSleepQuality,option=>{selectedSleepQuality=option;drawSleepPills()})}
+function drawDrinkPills(){selectionPills('drinkChoices',popularOrder('drinks',['Вода','Чай','Кофе','Сок','Молоко','Газированный напиток','Другое']),selectedDrink,option=>{selectedDrink=option;drawDrinkPills()})}
+function drawAlcoholPills(){selectionPills('alcoholChoices',popularOrder('alcohol',['Пиво','Вино','Крепкий алкоголь','Другое']),selectedAlcohol,option=>{selectedAlcohol=option;drawAlcoholPills()})}
+function drawSleepPills(){selectionPills('sleepQuality',popularOrder('sleep',[1,2,3,4,5]),selectedSleepQuality,option=>{selectedSleepQuality=option;drawSleepPills()})}
 drawDrinkPills();drawAlcoholPills();drawSleepPills();
 $('addDrink').onclick=()=>{const ml=Number(value('drinkMl'));if(!(ml>0))return;addItem('drinks',{name:selectedDrink,ml,time:now()});$('drinkMl').value=''};
 $('addAlcohol').onclick=()=>{const ml=Number(value('alcoholMl'));if(!(ml>0))return;addItem('alcohol',{name:selectedAlcohol,ml,time:now()});$('alcoholMl').value=''};
 const symptomNames=['Вздутие','Боль','Изжога','Тошнота','Отрыжка','Диарея','Запор','Урчание','Нет жалоб'];
-for(const name of symptomNames){let b=el('button',name);b.className='pill';b.dataset.v=name;b.onclick=()=>{if(name==='Нет жалоб')$('symptoms').querySelectorAll('.active').forEach(x=>x.classList.remove('active'));else $('symptoms').querySelectorAll('.active').forEach(x=>{if(x.dataset.v==='Нет жалоб')x.classList.remove('active')});b.classList.toggle('active')};$('symptoms').append(b)}
+function drawSymptoms(){
+ const container=$('symptoms'),selected=new Set([...container.querySelectorAll('.active')].map(b=>b.dataset.v));
+ container.replaceChildren();
+ for(const name of popularOrder('symptoms',symptomNames)){
+  const b=el('button',name);b.type='button';b.className='pill'+(selected.has(name)?' active':'');
+  b.dataset.v=name;b.setAttribute('aria-pressed',String(selected.has(name)));
+  b.onclick=()=>{
+   if(name==='Нет жалоб')container.querySelectorAll('.active').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-pressed','false')});
+   else{const none=[...container.children].find(x=>x.dataset.v==='Нет жалоб');if(none){none.classList.remove('active');none.setAttribute('aria-pressed','false')}}
+   b.classList.toggle('active');b.setAttribute('aria-pressed',String(b.classList.contains('active')));
+  };
+  container.append(b)
+ }
+}
+drawSymptoms()
 $('saveSymptoms').onclick=()=>{const items=Array.from($('symptoms').querySelectorAll('.active')).map(x=>x.dataset.v);const severity=Math.min(10,Math.max(0,Number(value('severity'))||0));if(!items.length&&!value('symptomNote'))return;addItem('symptoms',{items,severity,time:value('symptomTime')||now(),note:value('symptomNote')});$('symptomNote').value='';$('symptoms').querySelectorAll('.active').forEach(x=>x.classList.remove('active'))};
 $('addFood').onclick=()=>{if(!value('food'))return;addItem('food',{name:value('food'),grams:Number(value('foodGrams'))||null,time:value('foodTime')||now(),note:value('foodNote')});$('food').value=$('foodNote').value=$('foodGrams').value=''};
-function drawBristol(){let c=$('bristol');c.replaceChildren();for(let i=1;i<=7;i++){let b=el('button',i);if(selectedBristol===i)b.className='active';b.onclick=()=>{selectedBristol=i;drawBristol()};c.append(b)}}
+function drawBristol(){let c=$('bristol');c.replaceChildren();for(const i of popularOrder('stool',[1,2,3,4,5,6,7])){let b=el('button',i);b.type='button';if(selectedBristol===i)b.className='active';b.setAttribute('aria-pressed',String(selectedBristol===i));b.onclick=()=>{selectedBristol=i;drawBristol()};c.append(b)}}
 drawBristol();$('saveStool').onclick=()=>{if(!selectedBristol)return;addItem('stool',{type:selectedBristol,time:now(),note:value('stoolNote')});$('stoolNote').value='';selectedBristol=0;drawBristol()};
 $('saveSleep').onclick=()=>{day().sleep={from:value('sleepFrom'),to:value('sleepTo'),wakeups:Number(value('wakeups'))||0,quality:selectedSleepQuality||null};persist()};
 $('saveHabits').onclick=()=>{day().habits={exercise:Number(value('exercise'))||0,cold:Number(value('cold'))||0};persist()};
@@ -79,7 +117,7 @@ function restoreForms(){const d=day();$('sleepFrom').value=d.sleep?.from||'';$('
 function describe(x){return (x||[]).map(v=>String(v)).join(', ')}
 function hasSymptom(k){return (db[k].symptoms||[]).some(s=>(s.items||[]).some(v=>v!=='Нет жалоб'))}
 function buildReport(days){let report=days.map(k=>{const d=db[k]||{};return [k,'Еда: '+((d.food||[]).map(x=>x.time+' '+x.name+(x.grams?' ('+x.grams+' г)':'')).join('; ')||'—'),'Симптомы: '+((d.symptoms||[]).map(x=>x.time+': '+describe(x.items)+' ('+x.severity+'/10) '+(x.note||'')).join('; ')||'—'),'Стул: '+((d.stool||[]).map(x=>'Тип '+x.type+' '+x.time+' '+(x.note||'')).join('; ')||'—'),'Жидкость: '+(d.drinks||[]).reduce((a,x)=>a+Number(x.ml||0),0)+' мл','Алкоголь: '+((d.alcohol||[]).map(x=>x.name+' '+x.ml+' мл').join('; ')||'—'),'Сон: '+(d.sleep?(d.sleep.from||'—')+'–'+(d.sleep.to||'—')+', пробуждений '+d.sleep.wakeups+', качество '+(d.sleep.quality?d.sleep.quality+'/5':'—'):'—'),'Заметки: '+(d.notes||'—')].join('\n')}).join('\n\n');$('summary').value=report||'Пока нет записей.'}
-function render(){const d=day();let w=(d.drinks||[]).reduce((a,x)=>a+Number(x.ml||0),0);$('waterTotal').textContent=w+' / 2000 мл';$('waterBar').value=w;
+function render(){drawDrinkPills();drawAlcoholPills();drawSleepPills();drawSymptoms();drawBristol();const d=day();let w=(d.drinks||[]).reduce((a,x)=>a+Number(x.ml||0),0);$('waterTotal').textContent=w+' / 2000 мл';$('waterBar').value=w;
 showItems('drinkList','drinks',x=>x.name+' · '+x.ml+' мл · '+x.time);
 showItems('alcoholList','alcohol',x=>x.name+' · '+x.ml+' мл · '+x.time);
 showItems('symptomList','symptoms',x=>x.time+' · '+describe(x.items)+' · '+x.severity+'/10 · '+(x.note||''));
