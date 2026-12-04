@@ -1,0 +1,232 @@
+/* GI Diary — optional nutrition and local food photo classification */
+(function(){
+'use strict';
+const foods={
+'Куриная грудка':{p:31,f:3.6,c:0,aliases:['курица','куриная грудка','куриное филе']},
+'Яйцо варёное':{p:12.6,f:10.6,c:1.1,aliases:['яйцо','яйца','омлет']},
+'Рис варёный':{p:2.7,f:.3,c:28,aliases:['рис','рис вареный','рис варёный']},
+'Гречка варёная':{p:3.4,f:.6,c:20,aliases:['гречка','гречневая каша']},
+'Овсяная каша':{p:2.5,f:1.5,c:12,aliases:['овсянка','овсяная каша']},
+'Макароны варёные':{p:5.8,f:.9,c:30.9,aliases:['макароны','паста','спагетти']},
+'Картофель варёный':{p:2,f:.1,c:20,aliases:['картофель','картошка']},
+'Творог 5%':{p:17,f:5,c:1.8,aliases:['творог']},
+'Молоко 2,5%':{p:3,f:2.5,c:4.7,aliases:['молоко']},
+'Кефир 2,5%':{p:3,f:2.5,c:4,aliases:['кефир']},
+'Йогурт натуральный':{p:3.5,f:3.3,c:4.7,aliases:['йогурт']},
+'Банан':{p:1.1,f:.3,c:23,aliases:['банан','бананы']},
+'Яблоко':{p:.3,f:.2,c:14,aliases:['яблоко','яблоки']},
+'Хлеб пшеничный':{p:8,f:3.2,c:49,aliases:['хлеб','белый хлеб']},
+'Сыр твёрдый':{p:25,f:30,c:1.5,aliases:['сыр']},
+'Говядина отварная':{p:26,f:10,c:0,aliases:['говядина']},
+'Свинина':{p:25,f:19,c:0,aliases:['свинина']},
+'Лосось':{p:22,f:12,c:0,aliases:['лосось','семга','сёмга','рыба']},
+'Огурец':{p:.7,f:.1,c:3.6,aliases:['огурец','огурцы']},
+'Помидор':{p:.9,f:.2,c:3.9,aliases:['помидор','томат']},
+'Авокадо':{p:2,f:14.7,c:8.5,aliases:['авокадо']},
+'Салат овощной':{p:1.5,f:4,c:5.5,aliases:['салат','салат овощной']},
+'Пицца':{p:11,f:10,c:29,aliases:['пицца']},
+'Бургер':{p:12,f:12,c:25,aliases:['бургер','гамбургер']},
+'Суши':{p:6,f:2,c:25,aliases:['суши','роллы']},
+'Картофель фри':{p:3.4,f:15,c:41,aliases:['картошка фри','картофель фри']},
+'Блины':{p:6,f:7,c:29,aliases:['блины','блинчики','панкейки']},
+'Стейк':{p:26,f:15,c:0,aliases:['стейк']},
+'Куриные крылья':{p:24,f:17,c:2,aliases:['крылья','куриные крылья']},
+'Мороженое':{p:3.5,f:11,c:24,aliases:['мороженое']},
+'Лазанья':{p:12,f:12,c:18,aliases:['лазанья']},
+'Чизкейк':{p:6,f:20,c:27,aliases:['чизкейк']},
+'Рамен':{p:6,f:5,c:12,aliases:['рамен']},
+'Суп':{p:3,f:3,c:5,aliases:['суп']},
+'Борщ':{p:2,f:3,c:6,aliases:['борщ']},
+'Плов':{p:6,f:8,c:24,aliases:['плов']},
+'Оливье':{p:5,f:13,c:8,aliases:['оливье']},
+'Шоколадный торт':{p:5,f:16,c:45,aliases:['торт','шоколадный торт']},
+'Рыба жареная':{p:21,f:9,c:5,aliases:['рыба жареная']},
+'Сэндвич':{p:12,f:8,c:25,aliases:['сэндвич','бутерброд']}
+};
+const photoToFood={
+'omelette':'Яйцо варёное','pizza':'Пицца','hamburger':'Бургер','cheeseburger':'Бургер',
+'greek_salad':'Салат овощной','caesar_salad':'Салат овощной','sushi':'Суши','sashimi':'Лосось',
+'grilled_salmon':'Лосось','fish_and_chips':'Рыба жареная','french_fries':'Картофель фри',
+'pancakes':'Блины','waffles':'Блины','steak':'Стейк','filet_mignon':'Стейк',
+'chicken_wings':'Куриные крылья','fried_rice':'Плов','ice_cream':'Мороженое',
+'lasagna':'Лазанья','cheesecake':'Чизкейк','ramen':'Рамен','chocolate_cake':'Шоколадный торт',
+'spaghetti_bolognese':'Макароны варёные','spaghetti_carbonara':'Макароны варёные',
+'club_sandwich':'Сэндвич','grilled_cheese_sandwich':'Сэндвич','apple_pie':'Шоколадный торт'
+};
+delete photoToFood.apple_pie; // different dish: do not infer macros from unrelated food
+const $=id=>document.getElementById(id);
+let pickedPhoto='',pickedPhotoLabel='',pickedPhotoConfidence=null,model=null;
+const num=id=>{const n=Number($(id).value);return Number.isFinite(n)&&n>=0?n:null};
+const fmt=n=>Math.round(n*10)/10;
+const kcal=(p,f,c)=>4*p+9*f+4*c;
+let selectedAmount=200;
+function volumePills(){
+  const target=$('drinkVolumes');if(!target)return;
+  target.replaceChildren();
+  [100,200,300,400,500].forEach(ml=>{
+    const b=document.createElement('button');b.type='button';b.textContent=ml;b.className='pill'+(selectedAmount===ml?' active':'');
+    b.setAttribute('aria-pressed',String(selectedAmount===ml));
+    b.onclick=()=>{$('drinkMl').value=String(ml);selectedAmount=ml;volumePills()};
+    target.append(b)
+  })
+}
+$('drinkMl').value='200';
+$('drinkMl').addEventListener('input',()=>{selectedAmount=[100,200,300,400,500].includes(num('drinkMl'))?num('drinkMl'):null;volumePills()});
+volumePills();
+function setStatus(message){$('foodStatus').textContent=message}
+function matchFood(name){
+ const q=String(name||'').trim().toLowerCase();
+ if(!q)return null;
+ if(foods[name])return name;
+ const exact=Object.keys(foods).find(n=>n.toLowerCase()===q||foods[n].aliases?.includes(q));
+ return exact||null;
+}
+function fillFood(name,why=''){
+ const match=matchFood(name);if(!match)return false;
+ const v=foods[match];$('food').value=match;
+ $('foodProtein').value=v.p;$('foodFat').value=v.f;$('foodCarbs').value=v.c;
+ updatePreview();if(why)setStatus(why+' Для блюда подставлены примерные БЖУ на 100 г — проверь состав.');
+ return true;
+}
+function suggestions(){
+ const root=$('foodSuggestions');root.replaceChildren();
+ for(const label of ['Куриная грудка','Яйцо варёное','Рис варёный','Гречка варёная','Творог 5%','Банан','Пицца','Лосось']){
+  const b=document.createElement('button');b.type='button';b.className='pill';b.textContent=label;b.onclick=()=>fillFood(label,'Справочник:');
+  root.append(b)
+ }
+}
+suggestions();
+let lastAutoName='';
+$('food').addEventListener('change',()=>{
+ const name=$('food').value.trim(),match=matchFood(name);
+ if(match){fillFood(match,'Справочник:');lastAutoName=match}
+ else if(name!==lastAutoName){setStatus('Если блюда нет в справочнике, укажи белки, жиры и углеводы на 100 г вручную.')}
+ updatePreview()
+});
+for(const id of ['foodGrams','foodProtein','foodFat','foodCarbs'])$(id).addEventListener('input',updatePreview);
+function macros(){
+ const g=num('foodGrams'),p=num('foodProtein'),f=num('foodFat'),c=num('foodCarbs');
+ if(!g||p===null||f===null||c===null)return null;
+ return {p:fmt(p*g/100),f:fmt(f*g/100),c:fmt(c*g/100),kcal:Math.round(kcal(p,f,c)*g/100)}
+}
+function updatePreview(){
+ const m=macros();
+ $('foodMacroPreview').textContent=m?('На порцию: '+m.kcal+' ккал · Б '+m.p+' г · Ж '+m.f+' г · У '+m.c+' г'):'Укажи вес порции и БЖУ на 100 г для расчёта.';
+}
+updatePreview();
+async function toThumbnail(file){
+ if(!file?.type.startsWith('image/'))throw Error('Это не фото');
+ if(file.size>35*1024*1024)throw Error('Фото слишком большое');
+ const temp=URL.createObjectURL(file);
+ try{
+  const image=new Image();image.src=temp;await image.decode();
+  const max=440,scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+  return canvas.toDataURL('image/jpeg',.58)
+ }finally{URL.revokeObjectURL(temp)}
+}
+$('foodPhoto').onchange=async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  pickedPhoto=await toThumbnail(file);pickedPhotoLabel='';pickedPhotoConfidence=null;
+  $('foodPhotoPreview').src=pickedPhoto;$('foodPhotoPreview').hidden=false;
+  $('photoRemove').hidden=false;
+  setStatus('Фото добавлено локально. Можно распознать блюдо на устройстве или заполнить БЖУ вручную.');
+ }catch(err){pickedPhoto='';$('foodPhotoPreview').hidden=true;setStatus('Не удалось открыть фото: '+err.message)}
+};
+$('photoRemove').onclick=()=>{
+ pickedPhoto='';pickedPhotoLabel='';pickedPhotoConfidence=null;$('foodPhoto').value='';
+ $('foodPhotoPreview').removeAttribute('src');$('foodPhotoPreview').hidden=true;$('photoRemove').hidden=true;
+ setStatus('Фото удалено из формы.')
+};
+$('photoAnalyse').onclick=async()=>{
+ if(!pickedPhoto){setStatus('Сначала сделай фото или выбери его из галереи.');return}
+ const btn=$('photoAnalyse');btn.disabled=true;btn.textContent='Распознаю…';
+ try{
+  setStatus('Загружаю модель распознавания (около 60 МБ при первом запуске). Нужен интернет. Фото анализируется на устройстве.');
+  if(!model){
+   const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm');
+   model=await pipeline('image-classification','onnx-community/swin-finetuned-food101-ONNX',{dtype:'q4',device:'wasm'});
+  }
+  setStatus('Анализирую изображение на устройстве…');
+  const results=await model(pickedPhoto,{top_k:3});
+  const top=results?.[0];
+  if(!top)throw Error('Модель не вернула результат');
+  pickedPhotoLabel=top.label;
+  pickedPhotoConfidence=fmt(top.score*100);
+  const code=top.label.toLowerCase().replace(/[\s-]+/g,'_');
+  const recognized=photoToFood[code];
+  if(recognized){fillFood(recognized,'Распознано по фото: '+top.label+' ('+pickedPhotoConfidence+'%).');}
+  else{
+   $('food').value=top.label.replace(/_/g,' ');
+   setStatus('Предположительно: '+top.label.replace(/_/g,' ')+' ('+pickedPhotoConfidence+'%). Для этого блюда нет значения БЖУ в справочнике: впиши вручную.');
+  }
+  updatePreview();
+ }catch(err){
+  setStatus('Распознавание не удалось ('+(err?.message||'ошибка загрузки модели')+'). Фото сохранено в форме: можно заполнить данные вручную.')
+ }finally{btn.disabled=false;btn.textContent='Распознать по фото'}
+};
+function renderNutrition(){
+ const list=$('foodList'),entries=Array.isArray(day().food)?day().food:[];
+ list.replaceChildren();
+ for(let i=0;i<entries.length;i++){
+  const item=entries[i],line=document.createElement('div');line.className='item';
+  const content=document.createElement('div');content.style.flex='1';content.style.minWidth='0';
+  if(item.photo&&String(item.photo).startsWith('data:image/')){
+   const img=document.createElement('img');img.src=item.photo;img.alt='Фото блюда';
+   img.loading='lazy';img.style='width:82px;height:68px;object-fit:cover;border-radius:9px;float:left;margin-right:10px';
+   content.append(img)
+  }
+  const name=document.createElement('div');name.textContent=(item.time||'')+' · '+(item.name||'Без названия')+(item.grams?' · '+item.grams+' г':'');content.append(name);
+  if(item.macros){
+   const m=item.macros,detail=document.createElement('div');detail.className='small';
+   detail.textContent=m.kcal+' ккал · Б '+m.p+' · Ж '+m.f+' · У '+m.c+' г';
+   content.append(detail)
+  }else if(item.grams){
+   const blank=document.createElement('div');blank.className='small';blank.textContent='БЖУ не рассчитаны';content.append(blank)
+  }
+  if(item.note){const n=document.createElement('div');n.className='small';n.textContent=item.note;content.append(n)}
+  const del=document.createElement('button');del.className='danger';del.textContent='×';del.title='Удалить';
+  del.onclick=()=>{day().food.splice(i,1);persist()};
+  line.append(content,del);list.append(line)
+ }
+ const computed=entries.filter(x=>x.macros&&Number.isFinite(Number(x.macros.kcal)));
+ const total=computed.reduce((sum,x)=>({
+  p:sum.p+Number(x.macros.p||0),f:sum.f+Number(x.macros.f||0),
+  c:sum.c+Number(x.macros.c||0),kcal:sum.kcal+Number(x.macros.kcal||0)
+ }),{p:0,f:0,c:0,kcal:0});
+ $('foodDayMacros').textContent=entries.length
+  ? 'За день: '+Math.round(total.kcal)+' ккал · Б '+fmt(total.p)+' г · Ж '+fmt(total.f)+' г · У '+fmt(total.c)+' г. Учтено '+computed.length+' из '+entries.length+' блюд.'
+  : 'За день: пока нет записей.';
+ const withMacros=Object.keys(db).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse().slice(0,14);
+ const report=withMacros.map(k=>{
+  const meals=Array.isArray(db[k]?.food)?db[k].food.filter(x=>x.macros):[];
+  if(!meals.length)return '';
+  return k+': '+meals.map(x=>x.name+' ('+x.grams+' г, '+x.macros.kcal+' ккал, Б '+x.macros.p+', Ж '+x.macros.f+', У '+x.macros.c+')').join('; ')
+ }).filter(Boolean).join('\n');
+ if(report)$('summary').value+='\n\nБЖУ (приблизительная оценка):\n'+report
+}
+const originalRender=render;
+render=function(){originalRender();renderNutrition()};
+$('addFood').onclick=()=>{
+ const name=$('food').value.trim(),g=num('foodGrams');
+ if(!name){setStatus('Укажи блюдо.');return}
+ if(!g||g<=0){setStatus('Укажи вес порции в граммах.');return}
+ const p=num('foodProtein'),f=num('foodFat'),c=num('foodCarbs'),m=macros();
+ if((p===null||f===null||c===null)||!m){setStatus('Заполни БЖУ на 100 г или выбери продукт из справочника.');return}
+ addItem('food',{
+  name,grams:g,time:$('foodTime').value||now(),note:$('foodNote').value.trim(),
+  macros:m,per100:{p,f,c},photo:pickedPhoto||null,
+  recognition:pickedPhotoLabel?{label:pickedPhotoLabel,confidence:pickedPhotoConfidence}:null
+ });
+ for(const id of ['food','foodGrams','foodTime','foodNote','foodProtein','foodFat','foodCarbs'])$(id).value='';
+ pickedPhoto='';pickedPhotoLabel='';pickedPhotoConfidence=null;
+ $('foodPhoto').value='';$('foodPhotoPreview').hidden=true;
+ $('foodPhotoPreview').removeAttribute('src');$('photoRemove').hidden=true;
+ setStatus('Еда и БЖУ сохранены.');updatePreview()
+};
+renderNutrition();
+})();
