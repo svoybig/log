@@ -3,7 +3,8 @@
 'use strict';
 const foods={
 'Куриная грудка':{p:31,f:3.6,c:0,aliases:['курица','куриная грудка','куриное филе']},
-'Яйцо варёное':{p:12.6,f:10.6,c:1.1,aliases:['яйцо','яйца','омлет']},
+'Яйцо варёное':{p:12.6,f:10.6,c:1.1,aliases:['яйцо','яйца']},
+'Омлет':{p:11,f:12,c:3,aliases:['омлет']},
 'Рис варёный':{p:2.7,f:.3,c:28,aliases:['рис','рис вареный','рис варёный']},
 'Гречка варёная':{p:3.4,f:.6,c:20,aliases:['гречка','гречневая каша']},
 'Овсяная каша':{p:2.5,f:1.5,c:12,aliases:['овсянка','овсяная каша']},
@@ -38,19 +39,22 @@ const foods={
 'Суп':{p:3,f:3,c:5,aliases:['суп']},
 'Борщ':{p:2,f:3,c:6,aliases:['борщ']},
 'Плов':{p:6,f:8,c:24,aliases:['плов']},
+'Жареный рис':{p:4,f:6,c:27,aliases:['жареный рис']},
+'Спагетти болоньезе':{p:8,f:8,c:21,aliases:['спагетти болоньезе']},
+'Паста карбонара':{p:10,f:15,c:22,aliases:['карбонара','паста карбонара']},
 'Оливье':{p:5,f:13,c:8,aliases:['оливье']},
 'Шоколадный торт':{p:5,f:16,c:45,aliases:['торт','шоколадный торт']},
 'Рыба жареная':{p:21,f:9,c:5,aliases:['рыба жареная']},
 'Сэндвич':{p:12,f:8,c:25,aliases:['сэндвич','бутерброд']}
 };
 const photoToFood={
-'omelette':'Яйцо варёное','pizza':'Пицца','hamburger':'Бургер','cheeseburger':'Бургер',
+'omelette':'Омлет','pizza':'Пицца','hamburger':'Бургер','cheeseburger':'Бургер',
 'greek_salad':'Салат овощной','caesar_salad':'Салат овощной','sushi':'Суши','sashimi':'Лосось',
 'grilled_salmon':'Лосось','fish_and_chips':'Рыба жареная','french_fries':'Картофель фри',
 'pancakes':'Блины','waffles':'Блины','steak':'Стейк','filet_mignon':'Стейк',
-'chicken_wings':'Куриные крылья','fried_rice':'Плов','ice_cream':'Мороженое',
+'chicken_wings':'Куриные крылья','fried_rice':'Жареный рис','ice_cream':'Мороженое',
 'lasagna':'Лазанья','cheesecake':'Чизкейк','ramen':'Рамен','chocolate_cake':'Шоколадный торт',
-'spaghetti_bolognese':'Макароны варёные','spaghetti_carbonara':'Макароны варёные',
+'spaghetti_bolognese':'Спагетти болоньезе','spaghetti_carbonara':'Паста карбонара',
 'club_sandwich':'Сэндвич','grilled_cheese_sandwich':'Сэндвич','apple_pie':'Шоколадный торт'
 };
 delete photoToFood.apple_pie; // different dish: do not infer macros from unrelated food
@@ -73,6 +77,12 @@ function volumePills(){
 $('drinkMl').value='200';
 $('drinkMl').addEventListener('input',()=>{selectedAmount=[100,200,300,400,500].includes(num('drinkMl'))?num('drinkMl'):null;volumePills()});
 volumePills();
+$('addDrink').onclick=()=>{
+ const ml=num('drinkMl');if(!ml||ml<=0)return;
+ addItem('drinks',{name:selectedDrink,ml,time:now()});
+ // Keep the selected volume for fast repeated entries.
+ $('drinkMl').value=String(ml);
+};
 function setStatus(message){$('foodStatus').textContent=message}
 function matchFood(name){
  const q=String(name||'').trim().toLowerCase();
@@ -83,6 +93,7 @@ function matchFood(name){
 }
 function fillFood(name,why=''){
  const match=matchFood(name);if(!match)return false;
+ lastAutoName=match;
  const v=foods[match];$('food').value=match;
  $('foodProtein').value=v.p;$('foodFat').value=v.f;$('foodCarbs').value=v.c;
  updatePreview();if(why)setStatus(why+' Для блюда подставлены примерные БЖУ на 100 г — проверь состав.');
@@ -99,8 +110,11 @@ suggestions();
 let lastAutoName='';
 $('food').addEventListener('change',()=>{
  const name=$('food').value.trim(),match=matchFood(name);
- if(match){fillFood(match,'Справочник:');lastAutoName=match}
- else if(name!==lastAutoName){setStatus('Если блюда нет в справочнике, укажи белки, жиры и углеводы на 100 г вручную.')}
+ if(match){fillFood(match,'Справочник:')}
+ else if(name!==lastAutoName){
+  if(lastAutoName){$('foodProtein').value=$('foodFat').value=$('foodCarbs').value='';lastAutoName=''}
+  setStatus('Если блюда нет в справочнике, укажи белки, жиры и углеводы на 100 г вручную.')
+ }
  updatePreview()
 });
 for(const id of ['foodGrams','foodProtein','foodFat','foodCarbs'])$(id).addEventListener('input',updatePreview);
@@ -223,7 +237,7 @@ $('addFood').onclick=()=>{
   recognition:pickedPhotoLabel?{label:pickedPhotoLabel,confidence:pickedPhotoConfidence}:null
  });
  for(const id of ['food','foodGrams','foodTime','foodNote','foodProtein','foodFat','foodCarbs'])$(id).value='';
- pickedPhoto='';pickedPhotoLabel='';pickedPhotoConfidence=null;
+ pickedPhoto='';pickedPhotoLabel='';pickedPhotoConfidence=null;lastAutoName='';
  $('foodPhoto').value='';$('foodPhotoPreview').hidden=true;
  $('foodPhotoPreview').removeAttribute('src');$('photoRemove').hidden=true;
  setStatus('Еда и БЖУ сохранены.');updatePreview()
