@@ -64,7 +64,7 @@ function barcodeFromText(text){
 function macrosFromLabel(text){
  // Only parse lines when a "per 100 g" heading is visible. Otherwise the label
  // might list serving-size values that must not be used as per-100-g numbers.
- if(!/(?:(?:на|в|per|pour|pro)\s*100\s*(?:г(?:р(?:амм)?)?|g|мл|ml)(?=$|[\s,;.:)\]])|(?:пищевая\s+ценность[\s\S]{0,40}100\s*(?:г|g|мл|ml)))/i.test(text))return null;
+ if(!/(?:(?:на|в|per|pour|pro)\s*100\s*(?:г(?:р(?:амм)?)?|g)(?=$|[\s,;.:)\]])|(?:пищевая\s+ценность[\s\S]{0,40}100\s*(?:г|g)))/i.test(text))return null;
  function find(re){
   const match=String(text).match(re);return match?numeric(match[1]):null
  }
