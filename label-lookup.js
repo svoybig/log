@@ -16,9 +16,9 @@ function numeric(raw){
 function fmt(n){return Math.round(n*10)/10}
 function gramsFromText(raw,strict=false){
  const text=String(raw||'').replace(/\u00a0/g,' ');
- const strong=/(?:масса\s*нетто|вес\s*нетто|масса|вес|net\s*(?:weight|wt)?|weight|netto|nett[o]?)\s*[:\-—]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|г|гр|g)\b/i;
+ const strong=/(?:масса\s*нетто|вес\s*нетто|масса|вес|net\s*(?:weight|wt)?|weight|netto|nett[o]?)\s*[:\-—]?\s*(\d+(?:[.,]\d+)?)\s*(кг|kg|гр|г|g)(?=$|[\s,;.:)\]])/i;
  let m=text.match(strong);
- if(!m&&!strict)m=text.match(/(?:^|[\s(:])(\d+(?:[.,]\d+)?)\s*(кг|kg|г|гр|g)\b/i);
+ if(!m&&!strict)m=text.match(/(?:^|[\s(:])(\d+(?:[.,]\d+)?)\s*(кг|kg|гр|г|g)(?=$|[\s,;.:)\]])/i);
  if(!m)return null;
  const amount=numeric(m[1]),unit=m[2].toLowerCase();
  const g=amount*(unit==='кг'||unit==='kg'?1000:1);
@@ -63,7 +63,7 @@ function barcodeFromText(text){
 function macrosFromLabel(text){
  // Only parse lines when a "per 100 g" heading is visible. Otherwise the label
  // might list serving-size values that must not be used as per-100-g numbers.
- if(!/(?:на|per|pour|pro)\s*100\s*(?:г|гр|g)\b/i.test(text))return null;
+ if(!/(?:на|per|pour|pro)\s*100\s*(?:гр|г|g)(?=$|[\s,;.:)\]])/i.test(text))return null;
  function find(re){
   const match=String(text).match(re);return match?numeric(match[1]):null
  }
