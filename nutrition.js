@@ -67,7 +67,7 @@ let selectedAmount=200;
 function volumePills(){
   const target=$('drinkVolumes');if(!target)return;
   target.replaceChildren();
-  [100,200,300,400,500].forEach(ml=>{
+  popularOrder('volumes',[100,200,300,400,500]).forEach(ml=>{
     const b=document.createElement('button');b.type='button';b.textContent=ml;b.className='pill'+(selectedAmount===ml?' active':'');
     b.setAttribute('aria-pressed',String(selectedAmount===ml));
     b.onclick=()=>{$('drinkMl').value=String(ml);selectedAmount=ml;volumePills()};
@@ -99,11 +99,48 @@ function fillFood(name,why=''){
  updatePreview();if(why)setStatus(why+' Для блюда подставлены примерные БЖУ на 100 г — проверь состав.');
  return true;
 }
+const defaultQuickFoods=['Куриная грудка','Яйцо варёное','Рис варёный','Гречка варёная','Творог 5%','Банан','Пицца','Лосось'];
+let showAllFoods=false;
+function recordedFoods(){
+ const names=[],seen=new Set(),recent=new Map();
+ const normalize=x=>String(x||'').trim().toLocaleLowerCase('ru');
+ for(const date of Object.keys(db).sort().reverse()){
+  const items=Array.isArray(db[date]?.food)?db[date].food:[];
+  for(const entry of items){
+   const label=String(entry?.name||'').trim();
+   if(!label||(!matchFood(label)&&!(entry.per100&&Number.isFinite(Number(entry.per100.p))&&Number.isFinite(Number(entry.per100.f))&&Number.isFinite(Number(entry.per100.c)))))continue;
+   if(!seen.has(normalize(label))){seen.add(normalize(label));names.push(label)}
+   if(entry.per100&&!recent.has(normalize(label)))recent.set(normalize(label),entry.per100);
+  }
+ }
+ return {names,recent}
+}
+function selectQuickFood(name,recent){
+ if(fillFood(name,'Справочник:'))return;
+ const macros=recent.get(String(name).trim().toLocaleLowerCase('ru'));
+ if(!macros)return;
+ $('food').value=name;$('foodProtein').value=macros.p;
+ $('foodFat').value=macros.f;$('foodCarbs').value=macros.c;
+ lastAutoName=name;updatePreview();
+ setStatus('Значения БЖУ взяты из твоей предыдущей записи. Проверь их перед сохранением.');
+}
 function suggestions(){
  const root=$('foodSuggestions');root.replaceChildren();
- for(const label of ['Куриная грудка','Яйцо варёное','Рис варёный','Гречка варёная','Творог 5%','Банан','Пицца','Лосось']){
-  const b=document.createElement('button');b.type='button';b.className='pill';b.textContent=label;b.onclick=()=>fillFood(label,'Справочник:');
+ const {names,recent}=recordedFoods();
+ const unique=[...new Set([...defaultQuickFoods,...names,...Object.keys(foods)])];
+ const options=popularOrder('foods',unique);
+ const visible=showAllFoods?options:options.slice(0,8);
+ for(const label of visible){
+  const b=document.createElement('button');b.type='button';b.className='pill';
+  b.textContent=label;b.onclick=()=>selectQuickFood(label,recent);
   root.append(b)
+ }
+ if(options.length>8){
+  const toggle=document.createElement('button');toggle.type='button';toggle.className='pill';
+  toggle.textContent=showAllFoods?'Свернуть':'Все продукты ('+options.length+')';
+  toggle.setAttribute('aria-expanded',String(showAllFoods));
+  toggle.onclick=()=>{showAllFoods=!showAllFoods;suggestions()};
+  root.append(toggle)
  }
 }
 suggestions();
@@ -184,6 +221,7 @@ $('photoAnalyse').onclick=async()=>{
  }finally{btn.disabled=false;btn.textContent='Распознать по фото'}
 };
 function renderNutrition(){
+ suggestions();volumePills();
  const list=$('foodList'),entries=Array.isArray(day().food)?day().food:[];
  list.replaceChildren();
  for(let i=0;i<entries.length;i++){
