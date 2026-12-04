@@ -64,7 +64,7 @@ function barcodeFromText(text){
 function macrosFromLabel(text){
  // Only parse lines when a "per 100 g" heading is visible. Otherwise the label
  // might list serving-size values that must not be used as per-100-g numbers.
- if(!/(?:на|per|pour|pro)\s*100\s*(?:гр|г|g)(?=$|[\s,;.:)\]])/i.test(text))return null;
+ if(!/(?:(?:на|в|per|pour|pro)\s*100\s*(?:г(?:р(?:амм)?)?|g|мл|ml)(?=$|[\s,;.:)\]])|(?:пищевая\s+ценность[\s\S]{0,40}100\s*(?:г|g|мл|ml)))/i.test(text))return null;
  function find(re){
   const match=String(text).match(re);return match?numeric(match[1]):null
  }
@@ -273,7 +273,7 @@ window.GIDiaryLabel={
   for(const id of ['labelBarcode','labelProductName','foodNetWeight'])$(id).value='';
   for(const id of ['labelResults','labelSelected'])$(id).replaceChildren();
   $('labelRecognizedText').textContent='';$('labelRecognizedDetails').hidden=true;
-  $('labelExternalSearch').hidden=true;status('')
+  $('labelExternalSearch').hidden=true;window.GIDiaryLabelEnhance?.resetAfterSave?.();status('')
  }
 };
 })();
