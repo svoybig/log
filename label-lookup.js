@@ -5,7 +5,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const endpoint='https://world.openfoodfacts.org';
-const fields='code,product_name,product_name_ru,brands,quantity,product_quantity,product_quantity_unit,serving_size,nutriments,ingredients_text,ingredients_text_ru,nutrition_data_per';
+const fields='code,product_name,product_name_ru,brands,quantity,product_quantity,product_quantity_unit,serving_size,nutriments,ingredients_text,ingredients_text_ru,nutrition_data_per,countries_tags,lc,stores';
 let currentSource=null,latestOcr='',searchBusy=false,ocrBusy=false;
 function status(msg){$('labelStatus').textContent=msg}
 function numeric(raw){
@@ -116,12 +116,17 @@ function productToSource(p){
 }
 function drawResults(products){
  const root=$('labelResults');root.replaceChildren();
- const good=products.filter(p=>p&&typeof p==='object');
+ const russian=p=>Array.isArray(p.countries_tags)&&p.countries_tags.some(x=>/^(?:en:)?(?:russia|россия)$/i.test(String(x)));
+ const good=products.filter(p=>p&&typeof p==='object').sort((a,b)=>{
+  const score=p=>(russian(p)?4:0)+(p.product_name_ru?2:0)+(macrosFromProduct(p)?1:0);
+  return score(b)-score(a)
+ });
  if(!good.length){status('В Open Food Facts товар не найден. Попробуй другое название, штрихкод или найди данные производителя по внешней ссылке.');return}
  for(const p of good.slice(0,8)){
   const data=productToSource(p),item=document.createElement('div');item.className='label-result';
   const info=document.createElement('div');info.className='label-result-title';info.textContent=data.name;item.append(info);
   const details=document.createElement('div');details.className='small';details.textContent=[
+   russian(p)?'Карточка для рынка РФ':'',
    data.barcode?'Штрихкод '+data.barcode:'',
    data.netWeightGrams?'Нетто '+data.netWeightGrams+' г':'Масса нетто не указана',
    data.macros?'Б '+data.macros.p+' / Ж '+data.macros.f+' / У '+data.macros.c+' (на 100 г)':'БЖУ отсутствуют'
@@ -157,7 +162,7 @@ async function searchProducts(mode){
    const payload=await loadJSON(u);
    if(payload.status===1&&payload.product)items=[payload.product]
   }else{
-   const u=endpoint+'/api/v2/search?search_terms='+encodeURIComponent(query)+'&fields='+encodeURIComponent(fields)+'&page_size=8';
+   const u=endpoint+'/api/v2/search?search_terms='+encodeURIComponent(query)+'&fields='+encodeURIComponent(fields)+'&page_size=30';
    const payload=await loadJSON(u);items=Array.isArray(payload.products)?payload.products:[]
   }
   drawResults(items);
@@ -177,11 +182,14 @@ async function scanBarcode(fileOrData){
  if(!('BarcodeDetector' in window)||!fileOrData)return null;
  try{
   const formats=await BarcodeDetector.getSupportedFormats();
-  const wanted=['ean_13','ean_8','upc_a','upc_e','itf'].filter(x=>formats.includes(x));
+  const wanted=['ean_13','ean_8','upc_a','upc_e','itf','data_matrix'].filter(x=>formats.includes(x));
   if(!wanted.length)return null;
   const detector=new BarcodeDetector({formats:wanted}),results=await detector.detect(fileOrData);
-  const code=results?.map(x=>String(x.rawValue||'').replace(/\D/g,'')).find(validBarcode);
-  return code||null
+  const label=window.GIDiaryLabelEnhance;
+  const datamatrix=results?.find(x=>x.format==='data_matrix');
+  if(datamatrix&&label?.onDataMatrix)label.onDataMatrix(String(datamatrix.rawValue||''));
+  const code=results?.filter(x=>x.format!=='data_matrix').map(x=>String(x.rawValue||'').replace(/\D/g,'')).find(validBarcode);
+  return code||label?.extractFromDataMatrix?.(String(datamatrix?.rawValue||''))||null
  }catch{return null}
 }
 function loadOCR(){
@@ -235,6 +243,16 @@ $('labelReadPhoto').onclick=async()=>{
  finally{ocrBusy=false;btn.disabled=false;btn.textContent='Прочитать этикетку с фото'}
 };
 window.GIDiaryLabel={
+ readOCR:loadOCR,
+ scanBarcode,
+ validBarcode,
+ barcodeFromText,
+ gramsFromText,
+ macrosFromLabel,
+ detectLabelName,
+ applySource,
+ searchProducts,
+ getOriginalSource:()=>window.GIDiaryNutrition?.getOriginalPhoto?.()||window.GIDiaryNutrition?.getPhoto?.(),
  onPhotoChanged:()=>{
   // Invalidate a previously selected product when a new photo is chosen.
   if(currentSource){
